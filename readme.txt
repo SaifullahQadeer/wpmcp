@@ -3,7 +3,7 @@ Author: Saifullah Qadeer
 Requires at least: 5.6
 Requires PHP: 7.4
 Tested with Elementor: 4.x
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPL-2.0-or-later
 
 Turns a WordPress site into its own remote MCP server, so Claude (web, Desktop,
@@ -115,6 +115,9 @@ The admin screen bundles the Inter typeface (SIL Open Font License 1.1, see
 assets/fonts/Inter-LICENSE.txt). Nothing is loaded from external servers.
 
 == Changelog ==
+
+= 1.2.0 =
+* Tighter plan limits: a paid plan now comes only from a WP MCP Pro license, and on Free an AI app cannot write page builder layouts through custom fields or page content.
 
 = 1.1.0 =
 * New plans: Free, Pro and Agency. Plus is now part of Pro.

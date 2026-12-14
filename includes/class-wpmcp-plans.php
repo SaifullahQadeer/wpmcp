@@ -1,7 +1,7 @@
 <?php
 /**
- * Plans. Free is this plugin. Pro and Agency come from the separate WP MCP Pro add-on, which tells
- * this plugin what the site's license allows through the "wpmcp_plan" filter.
+ * Plans. Free is this plugin. Pro and Agency come from the separate WP MCP Pro add-on, which holds
+ * the site's license; this plugin asks it what the license allows.
  *
  * A tool that is not listed here is part of Free. A tool listed here is refused (and not offered to
  * apps) until the site's plan is high enough, and the refusal says how to unlock it.
@@ -52,7 +52,10 @@ class WPMCP_Plans {
 
 	/** The site's plan, as reported by the Pro add-on's license. Without the add-on it is always Free. */
 	public static function current() {
-		$plan = (string) apply_filters( 'wpmcp_plan', 'free' );
+		// Asked of the add-on's license itself. There is no filter here: a filter would let a line of code on the site
+		// hand itself a paid plan.
+		if ( ! class_exists( 'WPMCP_Pro_License', false ) ) { return 'free'; }
+		$plan = (string) WPMCP_Pro_License::plan();
 		// An add-on from before 1.1.0 still says "plus" (now Pro) and "pro" (which held what Agency holds now).
 		if ( defined( 'WPMCP_PRO_VERSION' ) && version_compare( WPMCP_PRO_VERSION, '1.1.0', '<' ) ) {
 			$plan = 'pro' === $plan ? 'agency' : $plan;

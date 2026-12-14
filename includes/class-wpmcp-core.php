@@ -96,23 +96,23 @@ class WPMCP_Core {
 		}
 	}
 
-	/** Taxonomies Free may use. The Pro add-on lifts the limit (returns null). */
+	/** Taxonomies Free may use. Pro lifts the limit (returns null). */
 	public static function allowed_taxonomies() {
-		$allowed = apply_filters( 'wpmcp_allowed_taxonomies', array( 'category', 'post_tag' ) );
-		return is_array( $allowed ) ? $allowed : null;
+		return WPMCP_Plans::at_least( 'pro' ) ? null : array( 'category', 'post_tag' );
 	}
 
-	/** Post types Free may use. The Pro add-on lifts the limit (returns null). */
+	/** Post types Free may use. Pro lifts the limit (returns null). */
 	public static function allowed_types() {
-		$allowed = apply_filters( 'wpmcp_allowed_post_types', array( 'post', 'page' ) );
-		return is_array( $allowed ) ? $allowed : null;
+		return WPMCP_Plans::at_least( 'pro' ) ? null : array( 'post', 'page' );
 	}
 
 	/**
 	 * Refuse, before anything is saved, extras the site's plan does not include: a full Elementor tree
 	 * (Pro), ACF values (Pro), and taxonomies other than categories and tags (Pro).
 	 */
-	private static function check_extras( $body ) {
+	private static function check_extras( $body, $post_id = 0 ) {
+		$layout_data = self::layout_refusal( $body, $post_id );
+		if ( $layout_data ) { return $layout_data; }
 		if ( isset( $body['elementor'] ) && ! WPMCP_Plans::allows( 'wp_set_elementor' ) ) {
 			return new WP_Error( 'wpmcp_plan', WPMCP_Plans::upgrade_text( 'pro', 'Writing an Elementor layout' ) . ' To change words on an Elementor page use wp_edit_elementor_text.', array( 'status' => 403 ) );
 		}
@@ -131,6 +131,35 @@ class WPMCP_Core {
 				}
 			}
 		}
+		return null;
+	}
+
+	/** A custom field that holds a page builder's layout or settings. Names are compared as the database would. */
+	private static function is_layout_meta( $key ) {
+		$name = strtolower( trim( $key ) );
+		return 0 === strpos( $name, '_elementor' ) || 0 === strpos( $name, '_et_' );
+	}
+
+	/**
+	 * Without full layouts (Pro), a page builder's layout cannot be written by another road: not as custom fields,
+	 * and not as Divi shortcodes or blocks in the content.
+	 *
+	 * @return WP_Error|null
+	 */
+	private static function layout_refusal( $body, $post_id ) {
+		if ( WPMCP_Plans::at_least( 'pro' ) ) { return null; }
+		$refuse = function ( $text ) { return new WP_Error( 'wpmcp_plan', $text, array( 'status' => 403 ) ); };
+		if ( isset( $body['meta'] ) && is_array( $body['meta'] ) ) {
+			foreach ( array_keys( $body['meta'] ) as $key ) {
+				// The database treats accented and other look-alike letters as equal, so only plain names are accepted.
+				if ( preg_match( '/[^\x20-\x7e]/', (string) $key ) ) { return $refuse( 'On the Free plan, custom field names use plain English letters, numbers and symbols only.' ); }
+				if ( self::is_layout_meta( (string) $key ) ) { return $refuse( WPMCP_Plans::upgrade_text( 'pro', 'Writing page builder data' ) . ' To change words use wp_edit_elementor_text or wp_edit_divi_text.' ); }
+			}
+		}
+		if ( ! array_key_exists( 'content', $body ) ) { return null; }
+		$content = is_string( $body['content'] ) ? $body['content'] : (string) wp_json_encode( $body['content'] );
+		if ( false !== stripos( $content, '[et_pb_' ) || preg_match( '/<!--\s+\/?wp:divi\//i', $content ) ) { return $refuse( WPMCP_Plans::upgrade_text( 'pro', 'Writing Divi layouts' ) ); }
+		if ( $post_id && 'on' === get_post_meta( $post_id, '_et_pb_use_builder', true ) ) { return $refuse( WPMCP_Plans::upgrade_text( 'pro', 'Changing the layout of a Divi page' ) . ' To change words on it use wp_edit_divi_text.' ); }
 		return null;
 	}
 
@@ -347,7 +376,7 @@ class WPMCP_Core {
 			return new WP_Error( 'wpmcp_not_found', 'Item not found for that type/id.', array( 'status' => 404 ) );
 		}
 		$body = is_array( $body ) ? $body : array();
-		$gate = self::check_extras( $body );
+		$gate = self::check_extras( $body, (int) $id );
 		if ( is_wp_error( $gate ) ) {
 			return $gate;
 		}

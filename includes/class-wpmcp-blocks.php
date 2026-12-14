@@ -61,7 +61,7 @@ class WPMCP_Blocks {
 		if ( in_array( $builder, array( 'elementor', 'divi' ), true ) ) {
 			return new WP_Error( 'wpmcp_plan', WPMCP_Plans::upgrade_text( 'pro', sprintf( 'Changing the layout of a %s page', ucfirst( $builder ) ) ) . sprintf( ' To change words on it use %s.', 'elementor' === $builder ? 'wp_edit_elementor_text' : 'wp_edit_divi_text' ), array( 'status' => 403 ) );
 		}
-		if ( preg_match( '/<!--\s+\/?wp:divi\//', $markup ) ) {
+		if ( false !== stripos( $markup, '[et_pb_' ) || preg_match( '/<!--\s+\/?wp:divi\//i', $markup ) ) {
 			return new WP_Error( 'wpmcp_plan', WPMCP_Plans::upgrade_text( 'pro', 'Writing Divi layouts' ), array( 'status' => 403 ) );
 		}
 		return null;
