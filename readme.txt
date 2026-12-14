@@ -3,29 +3,31 @@ Author: Saifullah Qadeer
 Requires at least: 5.6
 Requires PHP: 7.4
 Tested with Elementor: 4.x
-Stable tag: 1.0.13
+Stable tag: 1.1.0
 License: GPL-2.0-or-later
 
 Turns a WordPress site into its own remote MCP server, so Claude (web, Desktop,
 Cowork, Claude Code), Gemini or any MCP client can manage posts and pages, media and
-categories, and change the text on Elementor pages. No local software needed. Plus and Pro
-plans add page builders, WooCommerce, ACF and more through the separate WP MCP Pro add-on.
+categories, block editor pages, and the text on Elementor and Divi pages. No local software
+needed. Pro and Agency plans add full page layouts, WooCommerce, ACF and more through the
+separate WP MCP Pro add-on.
 
 == Plans ==
 
 Free (this plugin)
-    MCP connection and sign-in, posts and pages, basic media tools, categories and tags,
-    reading Elementor pages and changing their text, and the Read only / Read and edit levels.
-Plus (WP MCP Pro add-on)
-    Everything in Free, plus full Elementor editing, Divi 4 and 5, block editor layouts and
-    clearing caches.
+    MCP connection and sign-in, posts and pages, basic media tools, categories and tags, the
+    block editor, changing text on Elementor and Divi pages, clearing caches, undo for the last
+    24 hours, and the Read only / Read and edit levels.
 Pro (WP MCP Pro add-on)
-    Everything in Plus, plus WooCommerce, Advanced Custom Fields, custom post types and
-    taxonomies, deleting content, undo, site settings, and plugin and theme tools.
+    Everything in Free, plus full Elementor and Divi layouts, Elementor global colors, fonts and
+    templates, WooCommerce, Advanced Custom Fields, custom post types and taxonomies, deleting
+    content, site settings and undo of any change.
+Agency (WP MCP Pro add-on)
+    Everything in Pro, plus plugin and theme tools with file snapshots, and theme staging.
 
 The Plan tab in the WP MCP screen shows what each plan includes and where this site stands.
 Anything the plan does not include is not offered to AI apps, and a call to it is refused with an
-explanation. Plus and Pro come from the WP MCP Pro add-on, a separate plugin that needs this one
+explanation. Pro and Agency come from the WP MCP Pro add-on, a separate plugin that needs this one
 and a license key. The key is checked on your server; nothing is sent anywhere.
 
 == Connecting ==
@@ -49,15 +51,16 @@ keys are not accepted.
 Requirements: the site must be on HTTPS, and permalinks must not be set to
 "Plain" (otherwise /wp-json/ 404s).
 
-== Tools in Free (13) ==
+== Tools in Free (20) ==
 
 wp_ping, wp_list_post_types, wp_list_content, wp_get_content, wp_create_content,
 wp_update_content, wp_get_elementor, wp_edit_elementor_text, wp_upload_media, wp_list_media,
-wp_list_terms, wp_create_term, wp_list_history.
+wp_list_terms, wp_create_term, wp_list_history, wp_rollback, wp_list_block_types, wp_get_blocks,
+wp_set_blocks, wp_get_divi, wp_edit_divi_text, wp_clear_cache.
 
 Free works with the post and page post types and the category and post_tag taxonomies. Other
 post types and taxonomies are part of Pro. wp_create_content and wp_update_content do not accept
-Elementor layouts (Plus) or ACF values (Pro) on Free; they are refused before anything is saved.
+Elementor layouts (Pro) or ACF values (Pro) on Free; they are refused before anything is saved.
 
 == Elementor text editing ==
 
@@ -67,7 +70,13 @@ is an element id from wp_get_elementor and field is a text setting (title, edito
 labels, list items such as icon_list.0.text), or replace, a list of {find, replace} applied to every
 text field on the page. Only text can change. Before saving, the page is compared with the original
 with all text blanked, and nothing is saved unless the structure is identical, so layout, styles and
-widgets cannot be touched. Changes are recorded in the history. Full layout editing is Plus.
+widgets cannot be touched. Changes are recorded in the history. Full layout editing is Pro.
+
+== Divi text editing ==
+
+wp_edit_divi_text finds and replaces words on a Divi page: module text, headings, titles and button
+labels. Layout, modules, links and code cannot be changed, and nothing is saved if the words are not
+there. Writing Divi layouts is Pro.
 
 == Access levels ==
 
@@ -75,7 +84,7 @@ Each connected app has an access level, chosen when you approve it and changeabl
 Connected apps:
 
     Read only      look at content, layouts and history; change nothing (8 tools in Free)
-    Read and edit  also create and edit content and media and change Elementor text (13 tools in Free)
+    Read and edit  also create and edit content and media and change Elementor text (20 tools in Free)
     Full access    everything the plan includes and that is switched on
 
 Approval defaults to Read and edit. An app is only offered the tools its level and the site's plan
@@ -87,7 +96,7 @@ access. A tool that has not been placed in a level is available at Full access o
 
 Every write made through WP MCP is recorded (the connected app or API key, what changed, when) in
 the History tab, and wp_list_history lists it. Rolling a change back, from the screen or with
-wp_rollback, is part of Pro. The latest 300 changes are kept for 90 days.
+wp_rollback, works on Free for changes made in the last 24 hours; Pro undoes anything still listed. The latest 300 changes are kept for 90 days.
 
 With an API key the requests run without a WordPress user, so WordPress may filter some HTML
 (for example scripts or iframes) from content. Connecting through OAuth runs them as the
@@ -106,6 +115,12 @@ The admin screen bundles the Inter typeface (SIL Open Font License 1.1, see
 assets/fonts/Inter-LICENSE.txt). Nothing is loaded from external servers.
 
 == Changelog ==
+
+= 1.1.0 =
+* New plans: Free, Pro and Agency. Plus is now part of Pro.
+* Free now includes the block editor, clearing caches, changing text on Divi pages and undo for the last 24 hours.
+* Plugin and theme tools and theme staging are now in the Agency plan.
+* Update the WP MCP Pro add-on to 1.1.0 too. Existing Plus licenses become Pro, and existing Pro licenses become Agency.
 
 = 1.0.13 =
 * Maintenance release to check that updates reach your site. Nothing changes in how the plugin works.

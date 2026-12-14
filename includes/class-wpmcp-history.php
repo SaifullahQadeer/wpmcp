@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 class WPMCP_History {
 	const DB_VERSION   = '1';
 	const KEEP_ROWS    = 300;
+	const FREE_UNDO_SECONDS = 86400;
 	const KEEP_DAYS    = 90;
 	const MAX_SNAPSHOT = 4000000; // Bytes of JSON per entry.
 
@@ -270,6 +271,13 @@ class WPMCP_History {
 		return '';
 	}
 
+	/** Free undoes the last 24 hours; Pro undoes anything still in the history. */
+	public static function within_plan( $row ) {
+		if ( WPMCP_Plans::at_least( 'pro' ) ) { return true; }
+		$made = isset( $row['created_at'] ) ? strtotime( $row['created_at'] . ' UTC' ) : false;
+		return false !== $made && $made >= time() - self::FREE_UNDO_SECONDS;
+	}
+
 	/**
 	 * Undo one history entry.
 	 *
@@ -278,10 +286,10 @@ class WPMCP_History {
 	 * @return array|WP_Error {message}
 	 */
 	public static function rollback( $id, $force = false, $files = false, $level = 'full' ) {
-		if ( ! WPMCP_Plans::at_least( 'pro' ) ) { return new WP_Error( 'wpmcp_plan', WPMCP_Plans::upgrade_text( 'pro', 'Rolling back a change' ) ); }
 		$row  = self::get( $id );
 		$why  = self::blocker( $row );
 		if ( '' !== $why ) { return new WP_Error( 'wpmcp_no_rollback', $why ); }
+		if ( ! self::within_plan( $row ) ) { return new WP_Error( 'wpmcp_plan', WPMCP_Plans::upgrade_text( 'pro', 'Undoing a change older than 24 hours' ) ); }
 		if ( ! WPMCP_Permissions::allows( $level, $row['tool'] ) ) { return new WP_Error( 'wpmcp_level', WPMCP_Permissions::refusal( $level, $row['tool'] ) ); }
 		$data = json_decode( $row['before_data'], true );
 		if ( ! is_array( $data ) || empty( $data['op'] ) ) { return new WP_Error( 'wpmcp_no_rollback', 'The saved undo information is damaged.' ); }
@@ -317,5 +325,21 @@ class WPMCP_History {
 		global $wpdb;
 		$wpdb->update( self::table(), array( 'status' => 'rolled_back', 'rolled_back_at' => gmdate( 'Y-m-d H:i:s' ), 'rolled_back_by' => mb_substr( self::actor(), 0, 190 ) ), array( 'id' => (int) $id ) );
 		return array( 'message' => 'Rolled back: ' . $row['summary'] );
+	}
+
+	public static function tools_spec() {
+		$spec = array(
+			array(
+				'name'        => 'wp_rollback',
+				'title'       => 'Roll back a change',
+				'description' => 'Undo one change from wp_list_history: restores the previous content, Elementor layout, terms and meta, trashes something that was created, or restores something that was deleted. If the item was edited after the change, this refuses unless force is true, so tell the user first. File edits are rolled back with wp_restore_extension_file.',
+				'inputSchema' => WPMCP_MCP::obj( array(
+					'id'    => array( 'type' => 'integer', 'description' => 'History entry id from wp_list_history.' ),
+					'force' => array( 'type' => 'boolean', 'description' => 'Roll back even though the item was edited after the change. Only after the user agrees to overwrite those edits.' ),
+				), array( 'id' ) ),
+				'annotations' => WPMCP_MCP::ann( 'Roll back a change', false, true, false ),
+			),
+		);
+		return $spec;
 	}
 }

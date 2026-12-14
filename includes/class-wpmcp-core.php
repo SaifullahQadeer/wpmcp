@@ -59,14 +59,14 @@ class WPMCP_Core {
 		return $data;
 	}
 
-	/** elementor, gutenberg or classic. The Pro add-on also recognises Divi through the "wpmcp_builder_for" filter. */
+	/** elementor, divi, gutenberg or classic. */
 	public static function builder_of( $post_id ) {
 		$builder = 'builder' === get_post_meta( $post_id, '_elementor_edit_mode', true ) ? 'elementor' : null;
 		if ( ! $builder ) {
 			$post    = get_post( $post_id );
 			$builder = $post && function_exists( 'has_blocks' ) && has_blocks( $post->post_content ) ? 'gutenberg' : 'classic';
 		}
-		return apply_filters( 'wpmcp_builder_for', $builder, $post_id );
+		return apply_filters( 'wpmcp_builder_for', 'elementor' === $builder ? $builder : WPMCP_Blocks::builder_for( $post_id ), $post_id );
 	}
 
 	public static function get_public_meta( $post_id ) {
@@ -110,11 +110,11 @@ class WPMCP_Core {
 
 	/**
 	 * Refuse, before anything is saved, extras the site's plan does not include: a full Elementor tree
-	 * (Plus), ACF values (Pro), and taxonomies other than categories and tags (Pro).
+	 * (Pro), ACF values (Pro), and taxonomies other than categories and tags (Pro).
 	 */
 	private static function check_extras( $body ) {
 		if ( isset( $body['elementor'] ) && ! WPMCP_Plans::allows( 'wp_set_elementor' ) ) {
-			return new WP_Error( 'wpmcp_plan', WPMCP_Plans::upgrade_text( 'plus', 'Writing an Elementor layout' ) . ' To change words on an Elementor page use wp_edit_elementor_text.', array( 'status' => 403 ) );
+			return new WP_Error( 'wpmcp_plan', WPMCP_Plans::upgrade_text( 'pro', 'Writing an Elementor layout' ) . ' To change words on an Elementor page use wp_edit_elementor_text.', array( 'status' => 403 ) );
 		}
 		if ( isset( $body['elementor'] ) ) { // The Pro add-on checks the layout against this Elementor before anything is saved.
 			$layout = apply_filters( 'wpmcp_layout', self::layout_from( $body['elementor'] ) );
@@ -224,6 +224,8 @@ class WPMCP_Core {
 			'post_types'         => $types,
 		);
 		if ( $out['elementor_active'] ) { $out['elementor_site'] = WPMCP_Elementor::profile(); }
+		$out['editors']       = WPMCP_Blocks::environment();
+		$out['cache_plugins'] = WPMCP_Cache::detected_caches();
 		return apply_filters( 'wpmcp_ping', $out );
 	}
 

@@ -35,6 +35,9 @@ class WPMCP_MCP {
 	const PREFERRED_PROTOCOL = '2025-11-25';
 
 	/** Newest first. */
+	/** Built into this plugin and answered by it, whatever an add-on offers under the same name. */
+	const OWN_TOOLS = array( 'wp_list_block_types', 'wp_get_blocks', 'wp_set_blocks', 'wp_get_divi', 'wp_edit_divi_text', 'wp_clear_cache', 'wp_rollback' );
+
 	const SUPPORTED_PROTOCOLS = array(
 		'2026-07-28',
 		'2025-11-25',
@@ -335,8 +338,8 @@ class WPMCP_MCP {
 	private function instructions() {
 		$text = "This server controls one WordPress site.\n"
 			. "Call wp_ping first: it reports the Elementor version and editor generation (v3 classic vs v4 atomic).\n"
-			. "Every change you make is recorded; wp_list_history shows it.\n"
-			. "Check a page's \"builder\" (from wp_get_content or wp_ping) before editing it. Elementor pages: read them with wp_get_elementor (summary=true first, then index=N for one section) and change words with wp_edit_elementor_text; classic pages use wp_update_content. Only post and page content is managed here unless the WP MCP Pro add-on is active; anything the site's plan does not include is refused with an explanation, so do not retry it.";
+			. "Every change you make is recorded; wp_list_history shows it and wp_rollback reverses it (tell the user before using force, and if they ask to undo something, look it up there first).\n"
+			. "Check a page's \"builder\" (from wp_get_content or wp_ping) before editing it. Elementor pages: read them with wp_get_elementor (summary=true first, then index=N for one section) and change words with wp_edit_elementor_text; Divi pages use wp_get_divi and wp_edit_divi_text; block editor pages use wp_get_blocks and wp_set_blocks; classic pages use wp_update_content. Only post and page content is managed here unless the WP MCP Pro add-on is active; anything the site's plan does not include is refused with an explanation, so do not retry it.";
 		$note = $this->access_note();
 		if ( '' !== $note ) { $text .= "\n" . $note; }
 		return apply_filters( 'wpmcp_instructions', $text );
@@ -348,8 +351,7 @@ class WPMCP_MCP {
 	 */
 	private function access_note() {
 		if ( ! WPMCP_Plans::at_least( 'pro' ) ) {
-			$note = 'Tools that the site\'s plan (' . WPMCP_Plans::label( WPMCP_Plans::current() ) . ') does not include are not listed. If the user asks for something you find no tool for (installing or editing plugins and themes, site settings, deleting or undoing, WooCommerce, ACF, custom post types, page layouts or blocks), tell them it needs a higher WP MCP plan (Plus for layouts and blocks, Pro for the rest) instead of saying the site cannot be changed.';
-			if ( WPMCP_Plans::at_least( 'plus' ) && 'full' !== WPMCP_Auth::$level ) { $note .= ' Adding global colors and fonts to Elementor needs Full access for this connection: tell the user to raise this app to Full access in WP MCP > Connect > Connected apps.'; }
+			$note = 'Tools that the site\'s plan (' . WPMCP_Plans::label( WPMCP_Plans::current() ) . ') does not include are not listed. If the user asks for something you find no tool for (installing or editing plugins and themes, theme staging, site settings, deleting, undoing changes older than a day, WooCommerce, ACF, custom post types, Elementor or Divi layouts), tell them it needs a higher WP MCP plan (Pro, or Agency for plugin and theme tools and theme staging) instead of saying the site cannot be changed.';
 			return $note;
 		}
 		if ( 'full' !== WPMCP_Auth::$level ) {
@@ -429,6 +431,10 @@ class WPMCP_MCP {
 		switch ( $name ) {
 			case 'wp_get_elementor':
 				return 'call wp_get_elementor again with summary=true to see the section outline, then with index=N (and optionally depth=N) for one section at a time.';
+			case 'wp_get_blocks':
+				return 'call wp_get_blocks with summary=true for the outline, then index=N for one top-level block.';
+			case 'wp_get_divi':
+				return 'call wp_get_divi with summary=true for the outline, then index=N for one section.';
 			case 'wp_get_content':
 				return 'call wp_get_content with include_elementor=false, then use wp_get_elementor with summary=true for the layout.';
 			case 'wp_list_content':
@@ -457,11 +463,33 @@ class WPMCP_MCP {
 	 */
 	private function run_tool( $name, $args ) {
 		// Tools from the Pro add-on arrive through this filter; null means "not mine".
-		$handled = apply_filters( 'wpmcp_run_tool', null, $name, $args );
+		// The block editor, Divi, caches and undo are answered here first, so an older add-on cannot answer them its own way.
+		$handled = in_array( $name, self::OWN_TOOLS, true ) ? null : apply_filters( 'wpmcp_run_tool', null, $name, $args );
 		if ( null !== $handled ) {
 			return $handled;
 		}
 		switch ( $name ) {
+			case 'wp_list_block_types':
+				return WPMCP_Blocks::list_block_types( isset( $args['search'] ) ? (string) $args['search'] : '', isset( $args['limit'] ) ? max( 1, min( 200, (int) $args['limit'] ) ) : 60 );
+
+			case 'wp_get_blocks':
+				return isset( $args['id'] ) ? WPMCP_Blocks::get_blocks( (int) $args['id'], $args ) : new WP_Error( 'wpmcp_missing_arg', 'Missing "id".' );
+
+			case 'wp_set_blocks':
+				return isset( $args['id'], $args['content'] ) ? WPMCP_Blocks::set_blocks( (int) $args['id'], $args['content'], $args ) : new WP_Error( 'wpmcp_missing_arg', 'Missing "id" or "content".' );
+
+			case 'wp_get_divi':
+				return isset( $args['id'] ) ? WPMCP_Divi::get_divi( (int) $args['id'], $args ) : new WP_Error( 'wpmcp_missing_arg', 'Missing "id".' );
+
+			case 'wp_edit_divi_text':
+				return isset( $args['id'] ) ? WPMCP_Divi::edit_text( (int) $args['id'], $args ) : new WP_Error( 'wpmcp_missing_arg', 'Missing "id".' );
+
+			case 'wp_clear_cache':
+				return WPMCP_Cache::clear_cache( isset( $args['targets'] ) ? (array) $args['targets'] : array() );
+
+			case 'wp_rollback':
+				return isset( $args['id'] ) ? WPMCP_History::rollback( (int) $args['id'], ! empty( $args['force'] ), false, WPMCP_Auth::$level ) : new WP_Error( 'wpmcp_missing_arg', 'Missing "id".' );
+
 			case 'wp_ping':
 				return WPMCP_Core::ping();
 
@@ -608,7 +636,13 @@ class WPMCP_MCP {
 	}
 
 	public static function tools_spec() {
-		return array_merge( self::content_tools_spec(), (array) apply_filters( 'wpmcp_tools_spec', array() ) );
+		$specs = array_merge( self::content_tools_spec(), WPMCP_Blocks::tools_spec(), WPMCP_Divi::tools_spec(), WPMCP_Cache::tools_spec(), WPMCP_History::tools_spec(), (array) apply_filters( 'wpmcp_tools_spec', array() ) );
+		// One entry per name: an add-on from before 1.1.0 still lists the tools that are now built in.
+		$seen = array();
+		foreach ( $specs as $spec ) {
+			if ( ! isset( $seen[ $spec['name'] ] ) ) { $seen[ $spec['name'] ] = $spec; }
+		}
+		return array_values( $seen );
 	}
 
 	private static function content_tools_spec() {
@@ -687,7 +721,7 @@ class WPMCP_MCP {
 			array(
 				'name'        => 'wp_edit_elementor_text',
 				'title'       => 'Change text on an Elementor page',
-				'description' => 'Change words on an existing Elementor page without touching its layout. Give edits: a list of {id, field, value}, where id is an element id from wp_get_elementor and field is a text setting such as title, editor, text or icon_list.0.text (a list item inside a widget). Or give replace: a list of {find, replace} that swaps text everywhere on the page. Only text can change; structure, styles and widgets stay exactly as they are, and anything that is not a text field is refused. Use dry_run to preview. Recorded in the history. Changing the layout needs WP MCP Plus.',
+				'description' => 'Change words on an existing Elementor page without touching its layout. Give edits: a list of {id, field, value}, where id is an element id from wp_get_elementor and field is a text setting such as title, editor, text or icon_list.0.text (a list item inside a widget). Or give replace: a list of {find, replace} that swaps text everywhere on the page. Only text can change; structure, styles and widgets stay exactly as they are, and anything that is not a text field is refused. Use dry_run to preview. Recorded in the history. Changing the layout needs WP MCP Pro.',
 				'inputSchema' => self::obj( array(
 					'id'      => $id_prop,
 					'edits'   => array( 'type' => 'array', 'items' => array( 'type' => 'object' ), 'description' => 'Up to 50 of {"id":"e41c5","field":"text","value":"New label"}. Dotted paths reach list items, e.g. icon_list.0.text.' ),

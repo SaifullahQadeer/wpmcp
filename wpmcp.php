@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       WP MCP
- * Description:       Turns this WordPress site into its own remote MCP server so Claude, Gemini or any MCP client can manage posts, pages and media, and change text on Elementor pages. Plus and Pro plans add full page-builder, WooCommerce and ACF support through the WP MCP Pro add-on.
- * Version:           1.0.13
+ * Description:       Turns this WordPress site into its own remote MCP server so Claude, Gemini or any MCP client can manage posts, pages and media, and edit block pages and change text on Elementor and Divi pages. Pro and Agency plans add full page-builder, WooCommerce and ACF support through the WP MCP Pro add-on.
+ * Version:           1.1.0
  * Author:            Saifullah Qadeer
  * License:           GPL-2.0-or-later
  * Text Domain:       wpmcp
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPMCP_VERSION', '1.0.13' );
+define( 'WPMCP_VERSION', '1.1.0' );
 define( 'WPMCP_NAMESPACE', 'wpmcp/v1' );
 define( 'WPMCP_PLUGIN_FILE', __FILE__ );
 define( 'WPMCP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
@@ -36,6 +36,9 @@ require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-oauth.php';
 require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-history.php';
 require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-elementor.php';
 require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-elementor-text.php';
+require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-cache.php';
+require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-blocks.php';
+require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-divi.php';
 require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-core.php';
 require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-rest.php';
 require_once WPMCP_PLUGIN_DIR . 'includes/class-wpmcp-mcp.php';

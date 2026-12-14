@@ -293,15 +293,18 @@ class WPMCP_Admin {
 		$groups = array(
 			'Site & content'   => array( 'wp_ping', 'wp_list_post_types', 'wp_list_content', 'wp_get_content', 'wp_create_content', 'wp_update_content' ),
 			'Elementor'        => array( 'wp_get_elementor', 'wp_edit_elementor_text' ),
+			'Block editor'     => array( 'wp_list_block_types', 'wp_get_blocks', 'wp_set_blocks' ),
+			'Divi'             => array( 'wp_get_divi', 'wp_edit_divi_text' ),
+			'Caches'           => array( 'wp_clear_cache' ),
 			'Media & taxonomy' => array( 'wp_upload_media', 'wp_list_media', 'wp_list_terms', 'wp_create_term' ),
-			'History'          => array( 'wp_list_history' ),
+			'History'          => array( 'wp_list_history', 'wp_rollback' ),
 		);
-		foreach ( WPMCP_Plans::groups() as $label => $group ) { $groups[ $label ] = $group[1]; }
+		foreach ( WPMCP_Plans::groups() as $label => $group ) { $groups[ $label ] = isset( $groups[ $label ] ) ? array_merge( $groups[ $label ], $group[1] ) : $group[1]; }
 		$inv   = $this->tool_inventory();
 		$specs = array();
 		foreach ( $inv['offered'] as $spec ) { $specs[ $spec['name'] ] = $spec; }
 		?>
-		<section class="wpmcp-panel"><div class="wpmcp-panel-head"><h2><?php echo $this->icon( 'tools' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Tools</h2><p><?php echo (int) $inv['available']; ?> of <?php echo (int) $inv['total']; ?> are on. Hover a tool to see what it does. Each app’s access level (Read only, Read and edit, Full access) decides which of these it can use, and your plan decides which exist: <?php echo esc_html( WPMCP_Plans::label( WPMCP_Plans::current() ) ); ?> right now. Locked tools are in the Plus and Pro plans (see the Plan tab).</p></div>
+		<section class="wpmcp-panel"><div class="wpmcp-panel-head"><h2><?php echo $this->icon( 'tools' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Tools</h2><p><?php echo (int) $inv['available']; ?> of <?php echo (int) $inv['total']; ?> are on. Hover a tool to see what it does. Each app’s access level (Read only, Read and edit, Full access) decides which of these it can use, and your plan decides which exist: <?php echo esc_html( WPMCP_Plans::label( WPMCP_Plans::current() ) ); ?> right now. Locked tools are in the Pro and Agency plans (see the Plan tab).</p></div>
 		<?php foreach ( $groups as $group => $names ) :
 			$shown = array_filter( $names, function ( $tool ) use ( $specs, $inv ) { return isset( $specs[ $tool ] ) || in_array( $tool, $inv['locked'], true ); } );
 			if ( ! $shown ) { continue; } // A group whose tools are not offered (WooCommerce while it is off) is not shown.
@@ -363,8 +366,8 @@ class WPMCP_Admin {
 				elseif ( $row['can_rollback'] ) { echo $this->badge( 'Applied', 'ok' ); } // phpcs:ignore WordPress.Security.EscapeOutput
 				else { echo $this->badge( 'Cannot roll back', 'off' ); } // phpcs:ignore WordPress.Security.EscapeOutput
 				?></td>
-				<td class="wpmcp-right"><?php if ( 'applied' === $row['status'] && $row['can_rollback'] && ! WPMCP_Plans::at_least( 'pro' ) ) : ?>
-						<?php echo $this->badge( 'Pro', 'coral' ); // phpcs:ignore WordPress.Security.EscapeOutput -- badge() escapes. ?><small class="wpmcp-why">Rolling back is in the Pro plan</small>
+				<td class="wpmcp-right"><?php if ( 'applied' === $row['status'] && $row['can_rollback'] && ! WPMCP_History::within_plan( $row ) ) : ?>
+						<?php echo $this->badge( 'Pro', 'coral' ); // phpcs:ignore WordPress.Security.EscapeOutput -- badge() escapes. ?><small class="wpmcp-why">Older than 24 hours: Pro</small>
 					<?php elseif ( 'applied' === $row['status'] && $row['can_rollback'] ) : ?>
 					<form method="post"><?php $this->form_fields( 'rollback', 'history' ); ?><input type="hidden" name="wpmcp_entry" value="<?php echo esc_attr( $id ); ?>" />
 					<?php if ( $force === $id ) : ?><input type="hidden" name="wpmcp_force" value="1" /><button class="button button-primary" data-confirm="This item was edited after the change. Rolling back overwrites those edits. Continue?">Roll back anyway</button>
@@ -476,6 +479,11 @@ class WPMCP_Admin {
 			array( ! empty( $el['active'] ) ? 'ok' : 'info', 'Elementor', ! empty( $el['active'] ) ? $el['version'] . ' · ' . $el['generation'] : 'Not installed' ),
 			array( WPMCP_Plans::pro_installed() ? 'ok' : 'info', 'WP MCP Pro add-on', WPMCP_Plans::pro_installed() ? WPMCP_Plans::label( WPMCP_Plans::current() ) . ' plan' : 'Not installed. Free plan.' ),
 		);
+		$divi    = WPMCP_Divi::divi_info();
+		$caches  = WPMCP_Cache::detected_caches();
+		$checks[] = array( 'ok', 'Block editor', 'Active' );
+		$checks[] = array( ! empty( $divi['active'] ) ? 'ok' : 'info', 'Divi', ! empty( $divi['active'] ) ? $divi['version'] . ' · ' . $divi['generation'] : 'Not installed' );
+		$checks[] = array( $caches ? 'ok' : 'info', 'Page cache', $caches ? implode( ', ', $caches ) : 'None detected' );
 		return apply_filters( 'wpmcp_health_checks', $checks );
 	}
 
@@ -497,25 +505,31 @@ class WPMCP_Admin {
 		$el      = WPMCP_Elementor::environment();
 		$el_on   = ! empty( $el['active'] );
 		$el_v4   = $el_on && 'v4-atomic' === $el['generation'];
-		$plus    = WPMCP_Plans::at_least( 'plus' );
 		$pro     = WPMCP_Plans::at_least( 'pro' );
-		$layouts = $plus ? 'Containers, sections and widgets, plus page settings.' : 'Read layouts and change their text.';
+		$ed      = WPMCP_Blocks::environment();
+		$divi    = $ed['divi'];
+		$divi_on = ! empty( $divi['active'] );
+		$caches  = WPMCP_Cache::detected_caches();
+		$layouts = $pro ? 'Containers, sections and widgets, plus page settings.' : 'Read layouts and change their text.';
 		$tiles   = array(
 			array( 'tools', 'Elementor 3 (classic)', $layouts, $el_on && ! $el_v4, $el_on && ! $el_v4 ? $el['version'] : '' ),
-			array( 'sparkles', 'Elementor 4 (atomic)', $plus ? 'Atomic editor layouts in the v4 data shape.' : 'Read atomic layouts and change their text.', $el_v4, $el_v4 ? $el['version'] : '' ),
+			array( 'sparkles', 'Elementor 4 (atomic)', $pro ? 'Atomic editor layouts in the v4 data shape.' : 'Read atomic layouts and change their text.', $el_v4, $el_v4 ? $el['version'] : '' ),
 			array( 'book', 'Posts and pages', 'Content, media, categories and tags.', true, 'Active' ),
 		);
-		if ( ! $plus ) {
-			$tiles[] = array( 'layers', 'Block editor and Divi', 'Gutenberg, Divi 4 and Divi 5 layouts, and clearing caches.', false, '', 'Plus' );
-		}
+		$tiles[] = array( 'layers', 'Block editor (Gutenberg)', 'Block pages, patterns and templates, with markup checked before it is saved.', true, ! empty( $ed['gutenberg']['block_theme'] ) ? 'Block theme' : 'Active' );
+		$tiles[] = array( 'code', 'Divi 4 and 5', $pro ? 'Whole layouts, section by section, and the words on them.' : 'Read layouts and change their text.', $divi_on, $divi_on ? $divi['version'] : '' );
+		$tiles[] = array( 'system', 'Caches', 'Object cache, Elementor and Divi CSS, and page cache plugins such as LiteSpeed, WP Rocket and W3 Total Cache.', (bool) $caches, $caches ? implode( ', ', $caches ) : '' );
 		if ( ! $pro ) {
 			$tiles[] = array( 'cart', 'WooCommerce', 'Products, orders, coupons, stock and store settings.', false, '', 'Pro' );
 			$tiles[] = array( 'key', 'Advanced Custom Fields', 'Fields, groups, custom post types and taxonomies.', false, '', 'Pro' );
-			$tiles[] = array( 'system', 'Site tools', 'Delete, undo, settings, plugins and themes.', false, '', 'Pro' );
+			$tiles[] = array( 'system', 'Site settings', 'Delete content, change settings and undo older changes.', false, '', 'Pro' );
+		}
+		if ( ! WPMCP_Plans::at_least( 'agency' ) ) {
+			$tiles[] = array( 'code', 'Plugins and themes', 'Plugin and theme tools with file snapshots, and theme staging.', false, '', 'Agency' );
 		}
 		$tiles = apply_filters( 'wpmcp_compat_tiles', $tiles );
 		?>
-		<section class="wpmcp-panel"><div class="wpmcp-panel-head"><h2><?php echo $this->icon( 'check' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Works with</h2><p>Page builders and tools your AI app can work with. Green means it is active on this site; Ready means it is supported once you install it; Plus and Pro mark what needs a paid plan.</p></div>
+		<section class="wpmcp-panel"><div class="wpmcp-panel-head"><h2><?php echo $this->icon( 'check' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Works with</h2><p>Page builders and tools your AI app can work with. Green means it is active on this site; Ready means it is supported once you install it; Pro and Agency mark what needs a paid plan.</p></div>
 		<div class="wpmcp-compat-grid"><?php foreach ( $tiles as $tile ) : ?>
 			<div class="wpmcp-compat"><span class="wpmcp-compat-icon"><?php echo $this->icon( $tile[0], 18 ); // phpcs:ignore WordPress.Security.EscapeOutput ?></span><div><strong><?php echo esc_html( $tile[1] ); ?></strong><small><?php echo esc_html( $tile[2] ); ?></small></div>
 			<?php echo ! empty( $tile[5] ) ? $this->badge( $tile[5], 'coral' ) : ( $tile[3] ? $this->badge( '' !== $tile[4] ? $tile[4] : 'Installed', 'ok' ) : $this->badge( 'Ready', 'neutral' ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?></div>
@@ -527,11 +541,11 @@ class WPMCP_Admin {
 	private function render_plan() {
 		$plan     = WPMCP_Plans::current();
 		$features = WPMCP_Plans::features();
-		$blurbs   = array( 'free' => 'Start using WordPress with AI.', 'plus' => 'AI-powered website design.', 'pro' => 'Complete WordPress AI management.' );
+		$blurbs   = array( 'free' => 'Start using WordPress with AI.', 'pro' => 'Build and manage sites with AI.', 'agency' => 'For agencies and client sites.' );
 		?>
-		<section class="wpmcp-panel"><div class="wpmcp-panel-head"><h2><?php echo $this->icon( 'sparkles' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Your plan <?php echo $this->badge( WPMCP_Plans::label( $plan ), 'free' === $plan ? 'neutral' : 'coral' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></h2><p><?php echo 'free' === $plan ? 'You are on the free plan. Plus and Pro add page-builder, WooCommerce and ACF support through the WP MCP Pro add-on.' : 'Your license unlocks everything in the ' . esc_html( WPMCP_Plans::label( $plan ) ) . ' plan.'; ?></p></div>
+		<section class="wpmcp-panel"><div class="wpmcp-panel-head"><h2><?php echo $this->icon( 'sparkles' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Your plan <?php echo $this->badge( WPMCP_Plans::label( $plan ), 'free' === $plan ? 'neutral' : 'coral' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></h2><p><?php echo 'free' === $plan ? 'You are on the free plan. Pro and Agency add full layouts, WooCommerce and ACF through the WP MCP Pro add-on.' : 'Your license unlocks everything in the ' . esc_html( WPMCP_Plans::label( $plan ) ) . ' plan.'; ?></p></div>
 		<div class="wpmcp-plans">
-		<?php foreach ( array( 'free', 'plus', 'pro' ) as $id ) : ?>
+		<?php foreach ( array( 'free', 'pro', 'agency' ) as $id ) : ?>
 			<div class="wpmcp-plan-card<?php echo $id === $plan ? ' is-current' : ''; ?>">
 				<h3><?php echo esc_html( WPMCP_Plans::label( $id ) ); ?><?php echo $id === $plan ? ' ' . $this->badge( 'Your plan', 'ok' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput ?></h3>
 				<p><?php echo esc_html( $blurbs[ $id ] ); ?></p>
@@ -546,8 +560,8 @@ class WPMCP_Admin {
 			do_action( 'wpmcp_plan_panels', $this );
 		} else {
 			?>
-			<section class="wpmcp-panel"><div class="wpmcp-panel-head"><h2><?php echo $this->icon( 'key' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Unlock Plus or Pro</h2><p>Paid plans come from the WP MCP Pro add-on, a separate plugin that works with this one.</p></div>
-			<ol class="wpmcp-list"><li>Get a Plus or Pro license and the WP MCP Pro add-on from the plans page.</li><li>Install and activate the add-on on this site, next to WP MCP.</li><li>Come back to this tab and enter your license key.</li></ol></section>
+			<section class="wpmcp-panel"><div class="wpmcp-panel-head"><h2><?php echo $this->icon( 'key' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>Unlock Pro or Agency</h2><p>Paid plans come from the WP MCP Pro add-on, a separate plugin that works with this one.</p></div>
+			<ol class="wpmcp-list"><li>Get a Pro or Agency license and the WP MCP Pro add-on from the plans page.</li><li>Install and activate the add-on on this site, next to WP MCP.</li><li>Come back to this tab and enter your license key.</li></ol></section>
 			<?php
 		}
 	}

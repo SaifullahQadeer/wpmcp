@@ -17,9 +17,11 @@ class WPMCP_Permissions {
 
 	const READ = array(
 		'wp_ping', 'wp_list_post_types', 'wp_list_content', 'wp_get_content', 'wp_get_elementor', 'wp_list_media', 'wp_list_terms', 'wp_list_history',
+		'wp_list_block_types', 'wp_get_blocks', 'wp_get_divi',
 	);
 	const EDIT = array(
 		'wp_create_content', 'wp_update_content', 'wp_upload_media', 'wp_create_term', 'wp_edit_elementor_text',
+		'wp_set_blocks', 'wp_edit_divi_text', 'wp_clear_cache', 'wp_rollback',
 	);
 
 	/** Tools allowed at Read only, including the Pro add-on's. */
@@ -37,7 +39,7 @@ class WPMCP_Permissions {
 	public static function levels() {
 		return apply_filters( 'wpmcp_levels', array(
 			'read' => array( 'Read only', 'Can look at content, layouts and history. Cannot change anything.' ),
-			'edit' => array( 'Read and edit', 'Can also create and edit content and media, and change text on Elementor pages. Cannot delete, undo, or change site settings.' ),
+			'edit' => array( 'Read and edit', 'Can also create and edit content, block pages and media, change text on Elementor and Divi pages, clear caches and undo changes. Cannot delete or change site settings.' ),
 			'full' => array( 'Full access', 'Everything the site\'s plan includes and that is switched on.' ),
 		) );
 	}

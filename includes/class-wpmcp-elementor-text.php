@@ -3,7 +3,7 @@
  * Text-only editing of an Elementor page (available in Free).
  *
  * It can change the words in text settings (headings, paragraphs, button labels, list items) and nothing
- * else. Layout, styles and widgets cannot be added, removed or reconfigured here: that is the Plus plan's
+ * else. Layout, styles and widgets cannot be added, removed or reconfigured here: that is the Pro plan's
  * wp_set_elementor. Before saving, the page is compared with the original with every text field blanked,
  * and nothing is saved unless the two are identical, so only text can have changed.
  */
@@ -110,7 +110,7 @@ class WPMCP_Elementor_Text {
 		$path = explode( '.', $edit['field'] );
 		$last = array_pop( $path );
 		if ( ! in_array( $last, self::TEXT_KEYS, true ) ) {
-			return self::bad( sprintf( 'Edit %d: "%s" is not a text setting. Free can change text only (%s). Changing anything else needs WP MCP Plus.', $n, $last, implode( ', ', array_slice( self::TEXT_KEYS, 0, 8 ) ) . ', ...' ) );
+			return self::bad( sprintf( 'Edit %d: "%s" is not a text setting. Free can change text only (%s). Changing anything else needs WP MCP Pro.', $n, $last, implode( ', ', array_slice( self::TEXT_KEYS, 0, 8 ) ) . ', ...' ) );
 		}
 		$slot = &$el['settings'];
 		foreach ( $path as $segment ) {
